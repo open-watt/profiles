@@ -17,6 +17,12 @@ semantics and be reviewable against a protocol document, capture, or tested devi
 
 ## Testing
 
+Pull requests to main check that the catalogue contains profiles, that each
+`.conf` basename is unique across directories, and that files are regular,
+nonempty UTF-8 text without NUL bytes. Keep directories at most seven levels
+deep. Directory and `.conf` file paths must be under 1024 bytes including
+the `conf/profiles/` prefix.
+
 Test against hardware when possible and state what was exercised, including reads,
 writes, dynamic values, enum or bitfield formatting, and unusual byte order. Profile
 parser and runtime tests currently live in the parent OpenWatt repository.

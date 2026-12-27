@@ -1,0 +1,68 @@
+name: Profile catalogue
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  structure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check profile names, paths and text
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          echo "Checking $EXPECTED_HEAD"
+          python3 -I - <<'PY'
+          import os
+          from pathlib import Path
+
+          def fail(error):
+              raise error
+
+          def check_path(path):
+              if len(os.fsencode('conf/profiles/' + str(path))) >= 1024:
+                  raise SystemExit(f'Path too long: {path!r}')
+
+          profiles = {}
+          for root, dirs, files in os.walk('.', onerror=fail):
+              if '.git' in dirs:
+                  dirs.remove('.git')
+              for name in dirs + files:
+                  path = Path(root, name)
+                  # The loader walks the whole catalogue, even for a single lookup.
+                  if not path.is_symlink() and path.is_dir():
+                      check_path(path)
+                      if len(path.parts) >= 8:
+                          raise SystemExit(f'Directory too deep: {path!r}')
+                      continue
+                  if not name.endswith('.conf'):
+                      continue
+                  if path.is_symlink() or not path.is_file():
+                      raise SystemExit(f'Expected a regular file: {path!r}')
+                  check_path(path)
+                  if name == '.conf' or '\\' in name:
+                      raise SystemExit(f'Invalid profile name: {path!r}')
+                  if name in profiles:
+                      raise SystemExit(f'Duplicate profile: {profiles[name]!r} and {path!r}')
+                  profiles[name] = path
+                  try:
+                      text = path.read_text(encoding='utf-8')
+                  except UnicodeDecodeError:
+                      raise SystemExit(f'Invalid UTF-8: {path!r}')
+                  if not text.strip() or '\0' in text:
+                      raise SystemExit(f'Empty profile or embedded NUL: {path!r}')
+
+          if not profiles:
+              raise SystemExit('No profiles found')
+          print(f'Checked {len(profiles)} profiles')
+          PY
